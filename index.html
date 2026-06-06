@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Manajemen Absensi & Siswa - 3D Creative</title>
+  <!-- Tailwind CSS v4 CDN & FontAwesome -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Chart.js & SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  
+  <style>
+    /* Desain Khusus untuk Cetak Dokumen Formal A4 Landscape */
+    @media print {
+      body * { visibility: hidden; }
+      #containerAreaCetak, #containerAreaCetak * { visibility: visible; }
+      #containerAreaCetak { position: absolute; left: 0; top: 0; width: 100%; background: white; color: black; }
+      @page { size: A4 landscape; margin: 0.8cm; }
+      .no-print { display: none !important; }
+      .text-vertical { writing-mode: vertical-lr; transform: rotate(180deg); text-align: center; }
+      .page-break { page-break-before: always; }
+    }
+    .loader-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(15, 23, 42, 0.7); display: flex; justify-content: center;
+      align-items: center; z-index: 9999; backdrop-filter: blur(4px);
+    }
+    .tab-active { border-color: #10b981; color: #10b981; font-weight: 700; background-color: #f0fdf4; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 flex flex-col min-h-screen">
+
+  <!-- ANIMASI LOADING BERKELAS OVERLAY -->
+  <div id="loader" class="loader-overlay hidden">
+    <div class="bg-white px-8 py-6 rounded-2xl shadow-2xl flex flex-col items-center border border-slate-100 animate-fade-in">
+      <div class="animate-spin rounded-full h-14 w-14 border-4 border-emerald-500 border-t-transparent mb-4"></div>
+      <p class="font-semibold text-slate-700 tracking-wide text-sm" id="loaderText">Mengamankan Jalur Data...</p>
+    </div>
+  </div>
+
+  <!-- CONTAINER KONTEN NEGARA -->
+  <div class="max-w-5xl mx-auto p-4 w-full flex-grow no-print">
+    <!-- ELEGAN BRANDING HEADER -->
+    <header class="bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-6 rounded-3xl shadow-xl mb-6 flex justify-between items-center relative overflow-hidden">
+      <div class="absolute -right-6 -bottom-6 text-emerald-500/20 text-9xl font-bold select-none pointer-events-none">3D</div>
+      <div class="z-10">
+        <span class="bg-emerald-500/30 text-emerald-200 text-[10px] font-bold tracking-widest px-2.5 py-1 rounded-full uppercase"><i class="fa-solid fa-shield-halved mr-1"></i> Premium Version</span>
+        <h1 class="text-3xl font-extrabold tracking-tight mt-1">E-ABSENSI & DATA ANALYTICS</h1>
+        <p class="text-emerald-100/90 text-xs font-medium mt-1"><i class="fa-solid fa-school-flag mr-1"></i> Dashboard Administrasi Sekolah Otomatis</p>
+      </div>
+      <div class="z-10 bg-white/10 p-3.5 rounded-2xl backdrop-blur-md shadow-inner">
+        <i class="fa-solid fa-chart-pie text-3xl text-emerald-100"></i>
+      </div>
+    </header>
+
+    <!-- CONFIGURATION PANEL (GOOGLE SHEETS INTEGRATION) -->
+    <div id="panelKonfigurasi" class="bg-white p-6 rounded-3xl shadow-sm mb-6 border border-slate-200/60 transition-all hover:shadow-md">
+      <h2 class="text-base font-bold text-slate-700 mb-2 flex items-center"><i class="fa-solid fa-link text-emerald-600 mr-2"></i>Integrasi Google Sheets Master</h2>
+      <p class="text-xs text-slate-400 mb-4">Tempel URL Google Sheets Anda. Aplikasi akan mendeteksi, mendesain tab, dan mengamankan validitas database secara otomatis.</p>
+      <div class="flex flex-col md:flex-row gap-3">
+        <input type="text" id="inputUrlSheet" placeholder="https://docs.google.com/spreadsheets/d/..." class="flex-1 p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono tracking-tight bg-slate-50/50">
+        <button onclick="simpanKonfigurasi()" class="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-600 shadow-md hover:shadow-emerald-200 transition-all text-sm flex items-center justify-center whitespace-nowrap"><i class="fa-solid fa-satellite-dish mr-2"></i>Hubungkan Sistem</button>
+      </div>
+    </div>
+
+    <!-- MAIN DASHBOARD UTILITY (ONLY REVEALED AFTER CONNECTION) -->
+    <div id="panelUtama" class="grid grid-cols-1 md:grid-cols-12 gap-6 mb-6 hidden">
+      <!-- PANEL KONTROL ABSENSI HARIAN -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/60 md:col-span-5 flex flex-col justify-between">
+        <div>
+          <h3 class="font-bold text-slate-700 text-sm border-b border-slate-100 pb-2 mb-3 flex items-center"><i class="fa-solid fa-user-check text-emerald-500 mr-2"></i>Menu Absen Harian</h3>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div>
+              <label class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Pilih Tanggal</label>
+              <input type="date" id="tanggalAbsen" onchange="loadDataSiswa()" class="w-full p-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-emerald-500 mt-1 bg-slate-50/30">
+            </div>
+            <div>
+              <label class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Jenis Hari</label>
+              <select id="jenisHari" onchange="handleJenisHari()" class="w-full p-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-emerald-500 mt-1 bg-slate-50/30">
+                <option value="Efektif">Hari Efektif</option>
+                <option value="Minggu">Hari Minggu</option>
+                <option value="Libur">Hari Libur Nasional</option>
+              </select>
+            </div>
+          </div>
+          <div id="kolomKetLibur" class="mb-3 hidden animate-fade-in">
+            <label class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Alasan / Keterangan Libur</label>
+            <input type="text" id="ketLibur" placeholder="Misal: Hari Raya Galungan" class="w-full p-2 border border-slate-200 rounded-xl text-xs focus:outline-emerald-500 mt-1">
+          </div>
+        </div>
+        <button onclick="loadDataSiswa()" class="w-full bg-slate-800 text-white p-2.5 rounded-xl text-xs font-bold hover:bg-slate-900 transition-all shadow-sm mt-2"><i class="fa-solid fa-arrows-rotate mr-2"></i>Sinkronisasi Daftar Siswa</button>
+      </div>
+
+      <!-- PANEL PILIH BULAN & REKAPITULASI MULTI-MODUL -->
+      <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200/60 md:col-span-7 flex flex-col justify-between">
+        <div>
+          <h3 class="font-bold text-slate-700 text-sm border-b border-slate-100 pb-2 mb-3 flex items-center"><i class="fa-solid fa-paste text-teal-600 mr-2"></i>Pusat Data Rekapitulasi & Visual Analitik</h3>
+          <div class="mb-4">
+            <label class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">Tentukan Target Bulan Laporan</label>
+            <input type="month" id="bulanRekap" class="w-full p-3 border border-slate-200 rounded-xl text-sm font-bold focus:outline-emerald-500 mt-1 bg-slate-50/30">
+          </div>
+        </div>
+        <!-- Tombol Menu Akses Cepat Modul -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button onclick="prosesRekap('absen')" class="bg-emerald-600 text-white p-2.5 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all flex flex-col items-center gap-1 shadow-sm"><i class="fa-solid fa-calendar-days text-base"></i>Rekap Absen</button>
+          <button onclick="prosesRekap('usia')" class="bg-blue-600 text-white p-2.5 rounded-xl text-xs font-bold hover:bg-blue-700 transition-all flex flex-col items-center gap-1 shadow-sm"><i class="fa-solid fa-cake-candles text-base"></i>Data Usia</button>
+          <button onclick="prosesRekap('agama')" class="bg-purple-600 text-white p-2.5 rounded-xl text-xs font-bold hover:bg-purple-700 transition-all flex flex-col items-center gap-1 shadow-sm"><i class="fa-solid fa-hands-praying text-base"></i>Data Agama</button>
+          <button onclick="prosesRekap('mutasi')" class="bg-amber-600 text-white p-2.5 rounded-xl text-xs font-bold hover:bg-amber-700 transition-all flex flex-col items-center gap-1 shadow-sm"><i class="fa-solid fa-right-from-bracket text-base"></i>Data Mutasi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN LAYOUT UTK INPUT ABSENSI (GRID SISWA) -->
+    <div id="areaDaftarSiswa" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/60 hidden">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+        <h3 class="font-bold text-slate-700 flex items-center"><i class="fa-solid fa-users text-emerald-500 mr-2"></i>Lembar Pengisian Kehadiran Siswa</h3>
+        <span class="bg-emerald-100 text-emerald-800 text-xs font-extrabold px-3 py-1 rounded-xl shadow-sm font-mono" id="badgeTanggal">Tanggal</span>
+      </div>
+      
+      <div id="containerSiswa" class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+        <!-- JS Injector -->
+      </div>
+
+      <div class="mt-6 pt-4 border-t border-slate-100">
+        <button onclick="simpanAbsenKeDrive()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white p-4 rounded-xl font-extrabold hover:from-emerald-600 hover:to-teal-700 shadow-lg shadow-emerald-200/80 transition-all text-sm tracking-wide uppercase"><i class="fa-solid fa-cloud-arrow-up mr-2 animate-bounce"></i> Perbarui & Simpan Ke Database Google Drive</button>
+      </div>
+    </div>
+
+    <!-- SCREEN LIVE PREVIEW ANALYTICS VISUAL (CHART BOX) -->
+    <div id="areaGrafikApp" class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/60 mt-6 hidden">
+      <div class="flex items-center border-b border-slate-100 pb-3 mb-4">
+        <i class="fa-solid fa-chart-simple text-amber-500 text-lg mr-2"></i>
+        <h3 class="font-extrabold text-slate-700 text-sm" id="judulGrafikApp">Visualisasi Analisis Data Batang</h3>
+      </div>
+      <div class="w-full max-w-md mx-auto h-64">
+        <canvas id="chartBatangAbsen"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTAINER UTAMA PREVIEW PRINT (HIDDEN SCREEN, VISIBLE ON PRINTER) -->
+  <div id="containerAreaCetak" class="hidden p-6">
+    <div id="subAreaCetak">
+      <!-- Area Render Dinamis Template Cetakan -->
+    </div>
+    
+    <!-- FOOTER NAVIGASI NO PRINT -->
+    <div class="mt-8 text-center no-print flex justify-center gap-3">
+      <button onclick="window.print()" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-blue-700 shadow-md shadow-blue-200 transition-all text-xs uppercase tracking-wider"><i class="fa-solid fa-print mr-2"></i>Konfirmasi Kirim Ke Printer / Save PDF</button>
+      <button onclick="tutupModeCetak()" class="bg-slate-500 text-white px-5 py-3 rounded-xl font-bold hover:bg-slate-600 text-xs uppercase tracking-wider transition-all">Selesai & Tutup Pratinjau</button>
+    </div>
+  </div>
+
+  <!-- ELEGAN PRESTISIUS FOOTER HAK CIPTA -->
+  <footer class="bg-slate-900 text-slate-400 text-center py-4 text-xs font-semibold mt-auto border-t border-slate-800 no-print">
+    <p>Engineered & Powered by <span class="text-emerald-400 font-bold tracking-wider">3D Creative</span> &copy; 2026 All Rights Reserved.</p>
+  </footer>
+
+  <!-- SCRIPT LOGIC ENGINE -->
+  <script>
+    // === MASUKKAN LINK WEB APP DEPLOYMENT GOOGLE APPS SCRIPT ANDA DI SINI ===
+    const URL_API_PUSAT = "https://script.google.com/macros/s/AKfycbwgm1AGSJk8D6RXRdTLzDEMKh5IxJFSoKlXzldDwqyQaVt7ZzhOhRpn8BFeKI8XVNf1DA/exec";
+
+    let idSheetGlobal = "";
+    let masterSiswa = [];
+    let profilSekolah = {};
+    let fullDataRekap = [];
+    let chartInstance = null;
+
+    window.onload = function() {
+      const hariIni = new Date().toISOString().split('T')[0];
+      document.getElementById('tanggalAbsen').value = hariIni;
+      document.getElementById('bulanRekap').value = hariIni.substring(0, 7);
+      
+      const savedId = localStorage.getItem("id_sheet_absen");
+      if(savedId) {
+        document.getElementById('inputUrlSheet').value = "https://docs.google.com/spreadsheets/d/" + savedId;
+        idSheetGlobal = savedId;
+        document.getElementById('panelUtama').classList.remove('hidden');
+      }
+    };
+
+    function simpanKonfigurasi() {
+      let url = document.getElementById('inputUrlSheet').value;
+      if(!url) return Swal.fire("Atensi", "Masukkan tautan Google Sheets Anda!", "warning");
+      let match = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
+      if(!match) return Swal.fire("Kesalahan", "URL Google Sheets tidak sah!", "error");
+      
+      idSheetGlobal = match[1];
+      localStorage.setItem("id_sheet_absen", idSheetGlobal);
+      showLoader("Inisialisasi Server & Sinkronisasi Ekstensi...");
+      
+      fetch(`${URL_API_PUSAT}?aksi=inisialisasi&idSheet=${idSheetGlobal}`)
+        .then(res => res.json())
+        .then(res => {
+          hideLoader();
+          if(res.status === "sukses") {
+            Swal.fire("Sistem Terhubung!", res.pesan, "success");
+            document.getElementById('panelUtama').classList.remove('hidden');
+          } else {
+            Swal.fire("Koneksi Gagal", res.pesan, "error");
+          }
+        }).catch(err => { hideLoader(); Swal.fire("Kendala Jaringan", err.toString(), "error"); });
+    }
+
+    function handleJenisHari() {
+      let jenis = document.getElementById('jenisHari').value;
+      document.getElementById('kolomKetLibur').className = (jenis === "Libur") ? "mb-3 animate-fade-in" : "mb-3 hidden";
+    }
+
+    function loadDataSiswa() {
+      if(!idSheetGlobal) return;
+      let tgl = document.getElementById('tanggalAbsen').value;
+      showLoader("Memetakan Kebutuhan Entitas Siswa...");
+      document.getElementById('badgeTanggal').innerText = tgl;
+      
+      fetch(`${URL_API_PUSAT}?aksi=baca_data&idSheet=${idSheetGlobal}&tanggal=${tgl}`)
+        .then(res => res.json())
+        .then(res => {
+          hideLoader();
+          if(res.status === "sukses") {
+            masterSiswa = res.siswa;
+            profilSekolah = res.profil;
+            fullDataRekap = res.fullRekap || [];
+            
+            if(res.dataLamaDitemukan) {
+              document.getElementById('jenisHari').value = res.infoHari.jenis;
+              if(res.infoHari.jenis === "Libur") {
+                document.getElementById('kolomKetLibur').classList.remove('hidden');
+                document.getElementById('ketLibur').value = res.infoHari.keterangan;
+              }
+              Swal.fire("Log Sinkron", "Log kehadiran tanggal ini ditemukan. Masuk opsi Overwrite data lama.", "info");
+            }
+            renderDaftarSiswa();
+          } else {
+            Swal.fire("Gagal Memuat", res.pesan, "error");
+          }
+        }).catch(err => { hideLoader(); Swal.fire("Error", err.toString(), "error"); });
+    }
+
+    function renderDaftarSiswa() {
+      let html = "";
+      if(masterSiswa.length === 0) {
+        html = `<p class="text-center text-slate-400 py-4 col-span-2 text-xs font-medium">Tab 'Daftar_Siswa' masih kosong di Google Drive Anda.</p>`;
+        document.getElementById('areaDaftarSiswa').classList.add('hidden');
+      } else {
+        masterSiswa.forEach(s => {
+          let stat = s.status_absen || "H";
+          html += `
+            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-emerald-50/20 hover:border-emerald-100 transition-all">
+              <div class="truncate mr-2">
+                <span class="inline-block w-5 text-slate-400 font-mono text-xs font-bold">${s.no || '-'}</span>
+                <span class="font-bold text-slate-700 text-xs">${s.nama}</span>
+              </div>
+              <div class="flex gap-1">
+                <button type="button" onclick="setAbsen('${s.nama}', 'H')" id="btn-H-${s.nama.replace(/\s+/g, '')}" class="w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${stat=='H'?'bg-emerald-500 text-white shadow-md shadow-emerald-100':'bg-white text-slate-400 border border-slate-200'}">H</button>
+                <button type="button" onclick="setAbsen('${s.nama}', 'S')" id="btn-S-${s.nama.replace(/\s+/g, '')}" class="w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${stat=='S'?'bg-amber-400 text-white shadow-md shadow-amber-100':'bg-white text-slate-400 border border-slate-200'}">S</button>
+                <button type="button" onclick="setAbsen('${s.nama}', 'I')" id="btn-I-${s.nama.replace(/\s+/g, '')}" class="w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${stat=='I'?'bg-blue-500 text-white shadow-md shadow-blue-100':'bg-white text-slate-400 border border-slate-200'}">I</button>
+                <button type="button" onclick="setAbsen('${s.nama}', 'A')" id="btn-A-${s.nama.replace(/\s+/g, '')}" class="w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${stat=='A'?'bg-rose-500 text-white shadow-md shadow-rose-100':'bg-white text-slate-400 border border-slate-200'}">A</button>
+              </div>
+            </div>`;
+        });
+        document.getElementById('areaDaftarSiswa').classList.remove('hidden');
+      }
+      document.getElementById('containerSiswa').innerHTML = html;
+    }
+
+    function setAbsen(nama, status) {
+      let siswa = masterSiswa.find(s => s.nama === nama);
+      if(siswa) siswa.status_absen = status;
+      let idClean = nama.replace(/\s+/g, '');
+      
+      document.getElementById(`btn-H-${idClean}`).className = `w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${status=='H'?'bg-emerald-500 text-white shadow-md shadow-emerald-100':'bg-white text-slate-400 border border-slate-200'}`;
+      document.getElementById(`btn-S-${idClean}`).className = `w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${status=='S'?'bg-amber-400 text-white shadow-md shadow-amber-100':'bg-white text-slate-400 border border-slate-200'}`;
+      document.getElementById(`btn-I-${idClean}`).className = `w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${status=='I'?'bg-blue-500 text-white shadow-md shadow-blue-100':'bg-white text-slate-400 border border-slate-200'}`;
+      document.getElementById(`btn-A-${idClean}`).className = `w-8 h-8 font-extrabold rounded-lg text-[11px] transition-all ${status=='A'?'bg-rose-500 text-white shadow-md shadow-rose-100':'bg-white text-slate-400 border border-slate-200'}`;
+    }
+
+    function simpanAbsenKeDrive() {
+      let tgl = document.getElementById('tanggalAbsen').value;
+      let jenis = document.getElementById('jenisHari').value;
+      let ket = document.getElementById('ketLibur').value;
+      if(jenis === "Libur" && !ket) return Swal.fire("Informasi", "Harap lengkapi keterangan Hari Libur!", "warning");
+      
+      showLoader("Melakukan Injeksi Data Absensi...");
+      let paketData = { aksi: "simpan_absen", idSheet: idSheetGlobal, tanggal: tgl, jenisHari: jenis, keteranganLibur: ket, dataAbsen: {} };
+      masterSiswa.forEach(s => { paketData.dataAbsen[s.nama] = s.status_absen; });
+      
+      fetch(URL_API_PUSAT, { method: "POST", body: JSON.stringify(paketData) })
+        .then(res => res.json())
+        .then(res => {
+          hideLoader();
+          if(res.status === "sukses") {
+            Swal.fire("Berhasil Tersimpan", res.pesan, "success");
+            loadDataSiswa();
+          } else {
+            Swal.fire("Gagal", res.pesan, "error");
+          }
+        }).catch(err => { hideLoader(); Swal.fire("Error", err.toString(), "error"); });
+    }
+
+    // ==================== ENGINE REKAP MULTI-MODUL ====================
+    function prosesRekap(modul) {
+      let bulanPilihan = document.getElementById('bulanRekap').value;
+      if(!bulanPilihan) return Swal.fire("Atensi", "Silakan tentukan bulan target terlebih dahulu!", "warning");
+      if(masterSiswa.length === 0) return Swal.fire("Kosong", "Data pokok siswa tidak terdeteksi. Silakan sync data dahulu.", "warning");
+      
+      let tahun = bulanPilihan.split('-')[0];
+      let bulanInt = parseInt(bulanPilihan.split('-')[1]);
+      let totalHari = new Date(tahun, bulanInt, 0).getDate();
+      const namaBulanIndo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      let stringBulan = namaBulanIndo[bulanInt - 1].toUpperCase();
+
+      // Setup Kop & TTD Atribut Universal
+      let kopHtml = `
+        <center class="mb-4">
+          <h2 class="text-sm font-bold uppercase tracking-wider">REKAPITULASI DATA JURNAL ${modul.toUpperCase()} SISWA</h2>
+          <h3 class="text-sm font-bold uppercase">${profilSekolah.nama_sekolah || 'SD NEGERI 17 DAUH PURI'}</h3>
+          <p class="text-[11px] font-medium mt-0.5">TAHUN AJARAN ${profilSekolah.tahun_ajaran || '2026/2027'} / SEMESTER ${profilSekolah.semester || '1'}</p>
+        </center>
+        <div class="flex justify-between mb-2 font-bold text-[11px]">
+          <div>BULAN : ${stringBulan} ${tahun}</div>
+          <div>KELAS : ${profilSekolah.kelas || '-'}</div>
+        </div>`;
+
+      let ttdHtml = `
+        <div class="mt-8 flex justify-between px-12 text-xs">
+          <div class="text-center">
+            <p>Mengetahui,</p>
+            <p class="font-medium">Kepala ${profilSekolah.nama_sekolah || 'SD N 17 Dauh Puri'}</p>
+            <br><br><br>
+            <p class="font-bold underline">${profilSekolah.nama_kepsek || '...........................................'}</p>
+            <p>NIP. ${profilSekolah.nip_kepsek || '____________________'}</p>
+          </div>
+          <div class="text-center">
+            <p>${profilSekolah.kabupaten___kota || 'Denpasar'}, ${totalHari} ${namaBulanIndo[bulanInt-1]} ${tahun}</p>
+            <p class="font-medium">Wali Kelas ${profilSekolah.kelas || ''}</p>
+            <br><br><br>
+            <p class="font-bold underline">${profilSekolah.nama_guru || '...........................................'}</p>
+            <p>NIP. ${profilSekolah.nip_guru || '____________________'}</p>
+          </div>
+        </div>`;
+
+      let htmlFinal = "";
+
+      if (modul === "absen") {
+        // === MODUL 1: REKAP ABSENSI JURNAL BULANAN (Sama persis Foto 273623.jpg) ===
+        if(fullDataRekap.length <= 1) return Swal.fire("Data Nihil", "Belum ada record transaksi absensi di bulan ini.", "warning");
+        
+        let tglHeaderHtml = "";
+        for(let d=1; d<=31; d++) tglHeaderHtml += `<td class="border border-black p-0.5 w-4">${d}</td>`;
+        
+        let subBody = "";
+        let totalH = 0, totalS = 0, totalI = 0, totalA = 0;
+        let headersSheet = fullDataRekap[0];
+        let kolomPilihan = [];
+        for(let d=1; d<=31; d++) {
+          let targetStr = `${tahun}-${String(bulanInt).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+          kolomPilihan.push({ tgl: d, idx: headersSheet.findIndex(h => h.toString() === targetStr) });
+        }
+
+        for(let i=1; i<fullDataRekap.length; i++) {
+          let namaSiswa = fullDataRekap[i][0];
+          let sProfil = masterSiswa.find(m => m.nama === namaSiswa) || {no:i, jk:'L'};
+          
+          subBody += `<tr class="text-center h-5 text-[9px]">
+            <td class="border border-black">${sProfil.no || i}</td>
+            <td class="border border-black text-left pl-1 font-medium">${namaSiswa}</td>
+            <td class="border border-black">${sProfil.jk || 'L'}</td>`;
+          
+          let sH=0, sS=0, sI=0, sA=0;
+          for(let d=1; d<=31; d++) {
+            let target = kolomPilihan.find(k => k.tgl === d);
+            if(target && target.idx !== -1) {
+              let val = fullDataRekap[i][target.idx].toString();
+              if(val.includes("HARI") || val.includes("LIBUR")) {
+                if(i === 1) {
+                  let jlhS = fullDataRekap.length - 1;
+                  let bgCol = val.includes("MINGGU") ? 'bg-red-200' : 'bg-amber-100';
+                  subBody += `<td rowspan="${jlhS}" class="border border-black ${bgCol} text-center font-bold tracking-widest p-0"><div class="text-vertical">${val}</div></td>`;
+                }
+              } else {
+                let bgC = "";
+                if(val === "S") { sS++; totalS++; bgC="bg-amber-100 text-amber-800 font-bold"; }
+                else if(val === "I") { sI++; totalI++; bgC="bg-blue-100 text-blue-800 font-bold"; }
+                else if(val === "A") { sA++; totalA++; bgC="bg-rose-100 text-rose-800 font-bold"; }
+                else if(val === "H") { sH++; totalH++; }
+                subBody += `<td class="border border-black ${bgC}">${val || '-'}</td>`;
+              }
+            } else {
+              subBody += `<td class="border border-black bg-slate-50 text-slate-300">-</td>`;
+            }
+          }
+          subBody += `
+            <td class="border border-black bg-emerald-50 font-bold">${sH || '-'}</td>
+            <td class="border border-black bg-amber-50 font-bold">${sS || '-'}</td>
+            <td class="border border-black bg-blue-50 font-bold">${sI || '-'}</td>
+            <td class="border border-black bg-rose-50 font-bold">${sA || '-'}</td>
+          </tr>`;
+        }
+
+        let sumAll = totalH + totalS + totalI + totalA;
+        let pH = sumAll > 0 ? ((totalH/sumAll)*100).toFixed(1) : 0;
+        let pS = sumAll > 0 ? ((totalS/sumAll)*100).toFixed(1) : 0;
+        let pI = sumAll > 0 ? ((totalI/sumAll)*100).toFixed(1) : 0;
+        let pA = sumAll > 0 ? ((totalA/sumAll)*100).toFixed(1) : 0;
+
+        htmlFinal = kopHtml + `
+          <table class="w-full border-collapse border border-black text-[10px]">
+            <thead>
+              <tr class="bg-slate-100 text-center font-bold">
+                <td rowspan="2" class="border border-black w-5">NO</td>
+                <td rowspan="2" class="border border-black">NAMA SISWA</td>
+                <td rowspan="2" class="border border-black w-5">L/P</td>
+                <td colspan="31" class="border border-black">TANGGAL</td>
+                <td colspan="4" class="border border-black w-14">TOTAL</td>
+              </tr>
+              <tr class="bg-slate-50 text-center font-bold">${tglHeaderHtml}
+                <td class="bg-emerald-50 text-emerald-700">H</td><td class="bg-amber-50 text-amber-700">S</td><td class="bg-blue-50 text-blue-700">I</td><td class="bg-rose-50 text-rose-700">A</td>
+              </tr>
+            </thead>
+            <tbody>${subBody}</tbody>
+          </table>
+          <table class="w-full border-collapse border-x border-b border-black text-[10px] -mt-[1px]">
+            <tr class="font-bold bg-slate-100 text-[9px]">
+              <td class="p-1 text-right border-r border-black w-[150px]">AKUMULASI & PERSENTASE:</td>
+              <td class="p-1 text-slate-600">Hadir: ${totalH} (${pH}%) | Sakit: ${totalS} (${pS}%) | Izin: ${totalI} (${pI}%) | Alpa: ${totalA} (${pA}%)</td>
+              <td class="w-3.5 border-l border-black text-center bg-emerald-100">${totalH}</td>
+              <td class="w-3.5 border-l border-black text-center bg-amber-100">${totalS}</td>
+              <td class="w-3.5 border-l border-black text-center bg-blue-100">${totalI}</td>
+              <td class="w-3.5 border-l border-black text-center bg-rose-100">${totalA}</td>
+            </tr>
+          </table>` + ttdHtml;
+          
+        renderGrafikLive('Analisis Kehadiran Bulanan', ['Hadir (H)', 'Sakit (S)', 'Izin (I)', 'Alpa (A)'], [totalH, totalS, totalI, totalA], ['#10b981', '#fbbf24', '#3b82f6', '#f43f5e']);
+
+      } else if (modul === "usia") {
+        // === MODUL 2: REKAPITULASI DISTRIBUSI USIA ===
+        let mapUsia = {};
+        masterSiswa.forEach(s => {
+          if(s.mutasi === "Pindah") return; // Skip siswa mutasi
+          let tahunLahir = new Date(s.tgl_lahir).getFullYear();
+          let usia = 2026 - tahunLahir; // Dikalkulasikan berdasar tahun berjalan (2026)
+          if(!isNaN(usia)) mapUsia[usia] = (mapUsia[usia] || 0) + 1;
+        });
+
+        let barisUsia = "", labelsUsia = [], dataUsia = [], totalAnak = 0;
+        Object.keys(mapUsia).sort().forEach((u, index) => {
+          totalAnak += mapUsia[u];
+          labelsUsia.push(`${u} Tahun`);
+          dataUsia.push(mapUsia[u]);
+          barisUsia += `<tr class="text-center h-6">
+            <td class="border border-black">${index+1}</td>
+            <td class="border border-black text-left pl-3">${u} Tahun</td>
+            <td class="border border-black font-bold">${mapUsia[u]} Siswa</td>
+          </tr>`;
+        });
+
+        htmlFinal = kopHtml + `
+          <div class="max-w-md mx-auto">
+            <table class="w-full border-collapse border border-black text-xs">
+              <thead>
+                <tr class="bg-slate-100 font-bold text-center">
+                  <td class="border border-black w-10 py-1.5">NO</td>
+                  <td class="border border-black">KLASIFIKASI USIA</td>
+                  <td class="border border-black w-32">JUMLAH ANAK</td>
+                </tr>
+              </thead>
+              <tbody>${barisUsia}
+                <tr class="bg-slate-50 font-extrabold text-center h-6">
+                  <td colspan="2" class="border border-black text-right pr-3">TOTAL SELURUH SISWA:</td>
+                  <td class="border border-black bg-blue-50">${totalAnak} Siswa</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>` + ttdHtml;
+
+        renderGrafikLive('Distribusi Umur Siswa', labelsUsia, dataUsia, '#3b82f6');
+
+      } else if (modul === "agama") {
+        // === MODUL 3: REKAPITULASI AGAMA ===
+        let listAgama = ["Islam", "Hindu", "Kristen", "Katolik", "Buddha", "Khonghucu"];
+        let mapAgama = {};
+        listAgama.forEach(a => mapAgama[a] = 0);
+        
+        masterSiswa.forEach(s => {
+          if(s.mutasi === "Pindah") return;
+          let ag = s.agama ? s.agama.trim().charAt(0).toUpperCase() + s.agama.trim().slice(1).toLowerCase() : "";
+          if(listAgama.includes(ag)) mapAgama[ag]++;
+        });
+
+        let barisAgama = "", dataAgama = [], totalAgt = 0;
+        listAgama.forEach((a, idx) => {
+          totalAgt += mapAgama[a];
+          dataAgama.push(mapAgama[a]);
+          barisAgama += `<tr class="text-center h-6">
+            <td class="border border-black">${idx+1}</td>
+            <td class="border border-black text-left pl-3">Agama ${a}</td>
+            <td class="border border-black font-bold">${mapAgama[a]}</td>
+          </tr>`;
+        });
+
+        htmlFinal = kopHtml + `
+          <div class="max-w-md mx-auto">
+            <table class="w-full border-collapse border border-black text-xs">
+              <thead>
+                <tr class="bg-slate-100 font-bold text-center">
+                  <td class="border border-black w-10 py-1.5">NO</td>
+                  <td class="border border-black">KATEGORI AGAMA</td>
+                  <td class="border border-black w-32">TOTAL PEMELUK</td>
+                </tr>
+              </thead>
+              <tbody>${barisAgama}
+                <tr class="bg-slate-50 font-extrabold text-center h-6">
+                  <td colspan="2" class="border border-black text-right pr-3">TOTAL:</td>
+                  <td class="border border-black bg-purple-50">${totalAgt}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>` + ttdHtml;
+
+        renderGrafikLive('Proporsi Keyakinan/Agama', listAgama, dataAgama, '#a855f7');
+
+      } else if (modul === "mutasi") {
+        // === MODUL 4: MANAJEMEN REKAPITULASI MUTASI SISWA ===
+        let siswaPindah = masterSiswa.filter(s => s.mutasi === "Pindah");
+        let jlhSiswaAktif = masterSiswa.length - siswaPindah.length;
+        
+        let isiTabelMutasi = "";
+        if(siswaPindah.length === 0) {
+          isiTabelMutasi = `<tr><td colspan="4" class="border border-black text-center py-4 font-bold text-slate-500 uppercase tracking-widest bg-slate-50">NIHIL / TIDAK ADA MUTASI SISWA PADA BULAN INI</td></tr>`;
+        } else {
+          siswaPindah.forEach((sp, idx) => {
+            isiTabelMutasi += `<tr class="text-center h-6">
+              <td class="border border-black">${idx+1}</td>
+              <td class="border border-black font-semibold">${sp.no || '-'}</td>
+              <td class="border border-black text-left pl-2">${sp.nama}</td>
+              <td class="border border-black bg-amber-50 text-amber-800 font-bold">KELUAR / MUTASI PINDAH</td>
+            </tr>`;
+          });
+        }
+
+        htmlFinal = kopHtml + `
+          <div class="max-w-2xl mx-auto">
+            <table class="w-full border-collapse border border-black text-xs mb-4">
+              <thead>
+                <tr class="bg-slate-100 font-bold text-center">
+                  <td class="border border-black w-10 py-1.5">NO</td>
+                  <td class="border border-black w-16">ABSEN</td>
+                  <td class="border border-black">IDENTITAS NAMA SISWA</td>
+                  <td class="border border-black w-48">STATUS MUTASI</td>
+                </tr>
+              </thead>
+              <tbody>${isiTabelMutasi}</tbody>
+            </table>
+            
+            <table class="w-full border-collapse border border-black text-xs">
+              <tr class="bg-slate-50 font-bold text-center h-6">
+                <td class="border border-black">Siswa Awal Bulan: ${masterSiswa.length}</td>
+                <td class="border border-black text-amber-700">Mutasi Keluar: ${siswaPindah.length}</td>
+                <td class="border border-black text-emerald-700">Siswa Aktif Riil: ${jlhSiswaAktif}</td>
+              </tr>
+            </table>
+          </div>` + ttdHtml;
+
+        renderGrafikLive('Statistik Log Mutasi Kelas', ['Awal Bulan', 'Mutasi Keluar', 'Siswa Riil'], [masterSiswa.length, siswaPindah.length, jlhSiswaAktif], ['#64748b', '#f59e0b', '#10b981']);
+      }
+
+      document.getElementById('subAreaCetak').innerHTML = htmlFinal;
+      document.getElementById('containerAreaCetak').classList.remove('hidden');
+    }
+
+    function renderGrafikLive(title, labels, data, colors) {
+      document.getElementById('judulGrafikApp').innerText = title;
+      document.getElementById('areaGrafikApp').classList.remove('hidden');
+      const ctx = document.getElementById('chartBatangAbsen').getContext('2d');
+      
+      if(chartInstance !== null) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: data,
+            backgroundColor: colors,
+            borderRadius: 6,
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function tutupModeCetak() {
+      document.getElementById('containerAreaCetak').classList.add('hidden');
+    }
+    function showLoader(text) {
+      document.getElementById('loaderText').innerText = text;
+      document.getElementById('loader').classList.remove('hidden');
+    }
+    function hideLoader() {
+      document.getElementById('loader').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
